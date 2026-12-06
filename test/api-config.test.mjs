@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ApiConfigService } from '../dist/api-config.js'
+import { ApiConfigService } from '../dsh/dist/api-config.js'
 
 const silentLogger = { warn() {}, info() {} }
 

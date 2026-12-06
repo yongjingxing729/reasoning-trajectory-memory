@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-reasoning-memory"
+version = "0.9.0"
+description = "Hermes host adapter for the causal reasoning-memory core (scaffold: real SDK pending verification)"
+requires-python = ">=3.10"
+dependencies = ["reasoning-memory-core"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,260 @@
+[Heading 1] 开题报告：因果提取驱动的智能体能力模块激活
+[Heading 2] Causal Discovery–Driven Capability Module Activation for Language Agents
+[First Paragraph] 从云端智能体的行为层因果建模，到本地模型的机制级权重干预
+[Heading 2] 摘要
+[First Paragraph] 大语言模型（LLM）本质上是概率模型：它的每一次输出都是在 token 空间上的一个条件分布，而它的权重中沉淀着大量「只有被正确触发才显现」的能力。然而现有智能体几乎只通过 prompt 与这些能力交互，且激活方式以相关（对比向量差分、黑盒组合搜索）而非因果为依据——其后果是：伪相关的激活方向在干预下可能失效甚至反噬，激活方案与「任务需要哪种能力」之间缺乏可辩护的因果链条，因而不可迁移、不可解释、不可安全复用。
+[Body Text] 本课题提出并围绕一个核心命题展开：应当通过「因果提取」——发现「任务模式 → 内部模块 → 行为」的因果结构（云端黑箱侧为行为层因果，本地白箱侧为机制层因果）——来驱动「权重模块激活」（SAE 特征、LoRA 专家、MoE 路由、steering 方向等），把能力激活从关联式升级为因果式，并纳入智能体的经验生命周期闭环。 为此，本课题在既有「推理模块高效复用」四层映射骨架（任务模式 → 策略模板 → 能力模块 → 激活方式）之上插入一层因果提取，并以因果门控激活取代固定规则激活：只有当一个模块的干预效应为正且稳定（经干预验证而非相关匹配）时，才在对应推理步骤激活它。
+[Body Text] 研究按两阶段推进，且两阶段必须分离、本课题选择云端先行：第一阶段对云端智能体（GPT、Claude、DSH、Trae 等）做黑箱行为层因果建模，产出「任务 → 能力需求」行为因果图与能力本体；第二阶段在本地开源模型（Llama、Gemma、Qwen、DeepSeek 开源系等）上做白箱机制层因果发现与权重模块激活，并以云端阶段的因果先验做跨模型迁移。两阶段分离的依据是两条硬约束——云端模型无权重访问（权重级干预只能在本地开源模型上进行）、云端与本地模型在参数量、训练分布、对齐阶段、superposition/特征稀疏度上存在不可忽视的差异（行为因果结构不能无校验迁移到机制结构）；而「云端先行」是本课题的顺序设计：先以低成本产出能力本体与因果先验，再在本地做机制层因果发现与权重激活。
+[Body Text] 本课题的预期贡献是据我们所知，首个把「带可辨识性约束的机制级因果发现」与「任务条件化的学习式权重模块激活」统一进一个持久化、可学习、可审计的智能体能力复用闭环，为「压榨基座模型被闲置的领域能力」提供因果可辩护的工程原语与评测基准。
+[Body Text] 关键词：因果发现；机制可解释性；权重模块激活；稀疏自编码器；智能体经验复用；因果干预；因果表示学习
+[Heading 2] 1. 研究背景与问题定义
+[Heading 3] 1.1 问题的缘起：概率模型与未被压榨的能力
+[First Paragraph] LLM 是一个高维概率模型：对任意前缀，它输出下一个 token 的条件分布 。这一概率结构的两个侧面，构成了本课题全部问题意识的起点。
+[Body Text] 其一，能力是分布里的，而非单一输出里的。 基座模型中沉淀着大量「只有被正确触发才显现」的功能。Arditi 等发现 13 个开源模型（最高 72B）的拒绝行为集中于残差流中的一个一维子空间，擦除/注入该方向即可「外科手术式」开关该行为 [24]；Gemma Scope 展示激活可分解为可解释的稀疏特征 [25]；EMNLP 2026 的工作进一步展示不经过 prompt、仅靠潜空间特征干预就能直接触发 CoT 推理 [26]。同一组权重的「功能面」远比 in-context learning 能调出的多——但智能体系统普遍只通过 prompt 与这些能力交互，相当于只触碰了分布的一小片。
+[Body Text] 其二，把能力激活建立在「相关」之上，是这个领域的默认状态。 现有激活工程的三类主流手段——对比 prompt 差分的 steering 向量（ActAdd [22]、CAA [23]）、黑盒搜索的 LoRA 组合系数（LoRAHub [15]）、以及路由（RouterBench [28]）——发现的都是「激活方向/模块与行为之间的相关」，而非因果结构。其结果有二：其一，伪相关的激活方向可能在干预下失效甚至反噬（CorrSteer 明确指出「相关于成功、却在干预下无效的特征，要么是附带现象、要么与他特征负交互」[35]）；其二，激活方案与「任务需要哪种能力」之间缺乏可辩护的因果链条，导致激活不可迁移、不可解释、不可安全复用。这是四个既有痛点背后的共同根源，也是本课题的切入点。
+[Heading 3] 1.2 能力复用的三个层次，与缺失的因果层
+[First Paragraph] 沿着「从抽象到具体」的方向，智能体的能力复用可以展开为三个层次，而现有文献恰恰在第三个层次与第二层次之间留下了一道缺口：
+[Normal] 行为层（复用「思路文本」）：经验复用文献把历史轨迹提炼为文本经验并注入 prompt——Reflexion 的自我反思 [1]、ExpeL 的 insights [2]、EvolveR 的 principles [5]、Tree-of-Experience 的经验树 [6]。它们的「生效点」始终是 context，复用是建议性的，依赖模型在解码时自发采纳。Tree-of-Experience 报告了一个反直觉事实：传统经验管理方法（扁平反思池、无结构检索）在多数设置下低于无经验基线，只有把经验组织与「分析视角—推理路径」的层级结构对齐后，Game of 24 上才相对无经验 ToT 基线取得 +31.4% 的相对提升（据原文摘要口径）[6]——经验的价值不取决于「存了多少」，而取决于「存在什么结构里、与推理的哪个层级对接」。
+[Normal] 机制层（激活「权重模块」）：激活工程文献直接干预模型的内部结构——steering 向量 [22][23]、SAE 特征 [25][26]、LoRA 组合 [15]、MoE 路由 [27]。这一层触达了 prompt 触及不到的「功能档位」，但它是单次、静态、任务无关、以相关为据的，既无因果结构支撑，也无经验生命周期。
+[Normal] 因果层（缺失的一环）：机制可解释性里的因果发现文献——ROME 的 causal tracing [40]、Sparse Feature Circuits [44]、Causal Abstraction [42]——已经能够「定位并解释」模型内部的因果结构，但发现之后止步于解释，从不把因果结构用于智能体的持续、任务条件化的模块激活。
+[First Paragraph] 于是，三个层次各自成立，却无人把「行为层的经验生命周期」「机制层的权重干预」「因果层的结构发现」贯通起来。本课题的定位，就是补上这道缺口：用因果层去调度机制层，再用机制层去兑现行为层的经验复用。
+[Heading 3] 1.3 研究问题与研究目标
+[First Paragraph] 核心研究问题：如何以因果可辩护的方式，从概率模型内部提取「任务 → 模块」的因果结构，并据此激活正确的权重模块，使智能体同时获得推理的广度（跨任务迁移复用）与深度（压榨基座模型被闲置的领域能力）？
+[Body Text] 据此，本课题设定三个递进的研究目标：
+[Compact] （因果提取） 建立可辨识、可规模化、可证伪的机制级因果发现方法，从 LLM 内部定位「对某类任务因果必要的模块集合及其结构」；在无权重访问的云端 agent 上，则建立行为层因果图（「退而」指结论层级从机制层退到行为层；云端阶段本身是两阶段的第一环，为本地机制层提供先验）。
+[Compact] （因果门控激活） 建立以「干预效应」而非「相关」为依据的权重模块激活机制，并学习「何时、激活哪个模块、多强」的决策策略。
+[Compact] （生命周期闭环与跨模型迁移） 把成功的激活方案提炼固化、随经验演化，并研究其在云端↔本地、跨参数量模型之间的迁移性。
+[Heading 2] 2. 核心命题与形式化
+[Heading 3] 2.1 核心命题
+[First Paragraph] 设 LLM 为一个概率模型 ，其内部存在一组可寻址的能力模块 （SAE 特征、LoRA 专家、MoE 专家、steering 方向、工具等）。对任务 ，存在一个（部分可观测的）因果结构 ，它刻画「哪些模块对任务的哪些子目标因果必要」。本课题的核心命题由四步构成：
+[Compact] 因果提取：用因果发现/中介分析从  中估计 ，即定位「对任务  成功因果必要的模块集合与边」。
+[Compact] 因果门控激活：只在  表明某模块  的干预效应为正且稳定时，才在对应推理步骤激活 （强度由干预效应估计决定）。
+[Compact] 学习式决策：把「在哪个步骤、激活哪个模块、干预多强」建模为可学习策略（而非固定规则），奖励信号来自配对/干预验证的结局对比。
+[Compact] 生命周期闭环：成功的激活方案经离线提炼固化回模块库与因果图，随经验演化。
+[First Paragraph] 对比既有工作可以看清每一步的边界：LoRAHub [15] 用 CMA-ES 黑盒搜索组合系数——只做第 3 步的关联版，缺第 1/2 步的因果依据；Sparse Feature Circuits [44] 发现并编辑因果图——做第 1 步，缺第 2/3/4 步的智能体闭环；CRL [36] 用 RL 学「逐 token 放大哪个 SAE 特征」——做第 3 步，但奖励驱动而非因果门控、且无第 4 步的跨任务沉淀。据我们所知，尚无工作把四步统一进一个持久化智能体闭环。
+[Heading 3] 2.2 因果提取的技术机制
+[First Paragraph] 本小节回答「因果提取究竟怎么做、为什么它比相关更强」，这是本课题方法论的骨架。
+[Body Text] （一）把「任务 → 行为」建模为一个中介分析问题。 设处置  为任务模式（如「多跳问答」vs「单跳问答」），中介  为内部模块的激活（如「负责跨证据整合的残差流方向」），结局  为任务成功。因果中介分析 [39][52] 把总效应分解为直接效应与经  的间接效应：
+[First Paragraph] 其中 （natural indirect effect）刻画「任务通过改变  而改变 」的那部分。「因果提取」的技术含义，就是估计每个候选模块  的 （中介/间接效应强度）——即任务经  影响结局的那部分贡献。这与「相关」有本质区别：相关回答「 是否与  同时出现」，而  回答「若干预 ， 是否改变」；后者需要 do-演算意义上的干预，而非观察。需注意，中介强度（）与因果必要性（擦除  后子目标是否失败）是两个不同的因果量：前者由中介分析给出，后者由本节（二）的 causal tracing / activation patching 承担，二者互补而非同义。
+[Body Text] （二）用干预式定位发现「必要模块」。 具体地，采用三条互补的干预式工具链（白箱侧）：
+[Compact] Causal tracing / activation patching（ROME [40]、Zhang & Nanda 的规范 [43]）：以「干净运行 vs 破坏运行」的交换干预（interchange intervention）逐层定位「对子目标因果必要的残差流位置」。ROME 正是用这一思路定位了「决定事实预测的中间层前馈模块」并做权重编辑。
+[Compact] 稀疏特征因果图（Sparse Feature Circuits [44]）：在 SAE 特征而非神经元粒度上，用线性近似归因发现「可解释因果图」，把「必要模块」从难以解释的 head/neuron 提升到人类可读的特征。
+[Compact] 因果抽象（Causal Abstraction [42]）：给出「高层任务因果变量 ↔ 低层模块」之间忠实简化的判据，是本课题「任务因果图 ↔ 内部模块」对齐的形式化工具。
+[First Paragraph] （三）用结构发现补足「模块间的因果边」。 单个模块的  只给「点」的必要性；模块之间的因果边（哪个模块的输出作为哪个模块的输入）需要结构学习。约束/评分类算法（PC、FCI [55]、GES [54]）与连续优化类算法（NOTEARS [53]、神经 DAG 学习 [73]）提供了把「相关结构」提升为「有向因果结构」的算法工具，其完整谱系见结构学习综述 [74]。在 LLM 这种「已知层间计算方向、未知模块间依赖」的设定下，因果发现被简化为「在给定前向拓扑上学习模块间的有向边」，比一般图学习更可辨识。但必须诚实标注两点：观察数据下的结构发现最多只能到 Markov 等价类（方向需靠干预或外部先验补齐），且 PC/FCI 额外要求因果充分性与忠实性假设 [74]——在 LLM 内部，这些假设的满足程度是待验证的，而非默认成立。
+[Body Text] （四）用干预式证伪守住「因果」二字的底线。 无论  还是结构发现，最终都必须通过干预验证：对每个候选模块，执行「放大/擦除/交换」干预，检验行为是否按因果预测改变。CorrSteer [35] 的「相关选候选、干预验因果」两阶段正是这一纪律的现成范例；更严格的证伪工具是 causal scrubbing [77]（置换未解释部分、保留已解释部分，把电路假设变成可证伪的损失差）与以 interchange-intervention accuracy 量化的 faithfulness 度量 [79]。相关于成功却在干预下无效的特征，一律不激活。 这一步把「因果提取」从「拟合相关」中剥离出来，是本课题与纯相关式激活工程的分水岭。
+[Heading 3] 2.3 形式化：四层映射 + 因果提取层 + 因果门控激活
+[First Paragraph] 在既有四层映射骨架中插入因果提取层（贯穿层），把 L2（策略模板）展开出的「步骤级能力需求」与 L3（能力模块）对接起来，二者之间不再是相似度匹配，而是因果对齐：
+===TABLE 1===
+层 | 原骨架（关联式） | 本课题升级（因果式）
+L1 任务模式 | 模式识别 + embedding 匹配 | 模式即因果混杂分层主键；模式分布可作叠加态（既有量子引擎）
+因果提取层（本课题提出） | — | causal tracing / SFC / causal abstraction（白箱）+ 干预式探针（黑箱）→ 因果变量集
+L2 策略模板 | 相似度匹配 → 单模板注入 | 模板展开为「步骤级能力需求」，由因果图指引「每步因果需要哪类模块」
+L3 能力模块 | 元数据（领域/触发条件/效用） | 模块携带 causalMeta：中介贡献 、干预必要性（knockout 式）、干预效应估计、作用域、跨模型可移植性
+L4 激活方式 | 固定规则 / 黑盒搜索 | 因果门控 + 学习式决策（CRL 式 POMDP [36] + CorrSteer 式验证 [35]）
+===END TABLE===
+[Body Text] 形式化地，给定任务  与当前记忆状态 ：
+[Compact] 策略选择：；
+[Compact] 因果提取：，产出「步骤 → 必要模块 → 干预效应」三元组集合；
+[Compact] 步骤级模块需求： 展开为 ， 指明第  步因果需要的模块类型与强度；
+[Compact] 联合决策：，把「是否检索、是否激活、激活什么、多强」统一为动作（对齐 ProactRL 的检索动作化 [7]，本课题将其推广到激活动作化）；
+[Compact] 闭环更新：任务轨迹经离线提炼更新策略库、模块元数据与因果图（EvolveR 式 [5]）。
+[Heading 3] 2.4 可辨识性假设与诚实边界
+[First Paragraph] 机制层因果提取存在「平凡化」陷阱——Non-Linear Representation Dilemma [46] 证明，若不限制对齐映射的信息编码复杂度，因果抽象是平凡的（随机初始化模型也能通过 interchange intervention）。因此本课题的因果提取必须显式施加约束，这是方法论承诺而非可选项：
+[Compact] 编码复杂度受限：高层因果变量与低层模块之间采用线性/低复杂度编码（线性探针、稀疏线性组合），或满足因果表示学习的可辨识性条件 [45]；
+[Compact] 干预式证伪：发现的因果结构必须通过交换/擦除/注入干预后「行为是否按预测改变」的检验（causal scrubbing [77]、interchange-intervention accuracy [79]），而非仅相关或仅拟合；
+[Compact] 中介可辨识性：NDE/NIE 与 path-specific effect 的可辨识需要 sequential ignorability（无未观测混杂）[71]；本课题只把「干预」理解为激活空间上的干净 do()（interchange intervention），并仅在该设定下声称中介效应；观察性「对齐」的 faithfulness 永远相对某一选定抽象 [79]，不声称唯一；
+[Compact] 结构发现的等价类边界：观察数据下的结构发现最多只到 Markov 等价类，方向需靠干预或外部先验补齐，且 PC/FCI 额外要求因果充分性与忠实性 [74]——这些假设在 LLM 内部的满足程度待验证，而非默认成立；
+[Compact] 载体假设如实标注：superposition 与 monosemanticity 是经验假设与 toy model [56][57]，SAE 特征未必是真正的因果单元（已有 feature occlusion/over-splitting 反证 [80]）；「SAE 特征 = 可独立操控的能力模块」是工作假设，而非因果发现算法的输出保证；
+[Compact] 诚实边界：在无权重访问的云端 agent 上，只能做行为层因果发现（干预 prompt/上下文/工具），不能声称定位了模型内部的权重模块——行为层与机制层的因果结论不互相冒名。
+[First Paragraph] 凡不满足可辨识性约束的「发现」，一律不进入激活决策。这同时把本课题与「无约束因果抽象的平凡结果」、与「纯相关式激活工程」划清界限。
+[Heading 3] 2.5 与 CoALA 认知架构的对齐 [21]
+[First Paragraph] 本课题的贡献可精确表述为对 CoALA 的两点补全：其一，为 CoALA 的动作空间增加一类其未显式建模的 internal action——潜空间/权重空间的因果干预动作（把动作从语言动作扩展到「因果门控的模块激活动作」）；其二，为 CoALA 的学习过程增加一条「因果结构学习」路径——策略模板库不再只是程序性知识，还携带「与哪些模块因果绑定、绑定强度如何随经验更新」的因果元数据。策略模板对应 Soar 的 production rules，因果提取层对应 ACT-R 的 spreading activation 机制的可学习、因果化版本。这一对齐的意义在于：本课题的贡献不是另起炉灶，而是为 CoALA 的「决策循环」补上「选什么思路」与「用哪块能力」之间的因果桥梁。
+[Heading 2] 3. 相关工作的合流
+[First Paragraph] 本节不按「支柱」罗列，而是沿着本课题命题的五个侧面组织文献，说明每一股文献各自推进了什么、又各自停在了哪里，最终在 3.6 汇合为「缺口」的判据。
+[Heading 3] 3.1 经验复用与轨迹蒸馏：回答「经验怎么沉淀」，但生效点停在 prompt
+[First Paragraph] ReAct [3]（Yao 等, ICLR 2023）确立 thought–action–observation 轨迹格式，轨迹天然携带「何时检索、何时计算」的能力需求信号——这正是因果提取层中模块需求的数据来源。Reflexion [1]（Shinn 等, NeurIPS 2023）把失败转为可检索的修正知识，但其反思是扁平文本池、注入后仍依赖模型自发采纳。ExpeL [2]（Zhao 等, AAAI 2024）无参数更新地提取跨任务 insights；ECL [4]（Qian 等, ACL 2024）区分短期/长期两级经验；EvolveR [5]（Wu 等, arXiv 2510.16079；ICML 2026）给出最完整的经验生命周期（离线自蒸馏→在线检索→RL 进化），是本课题系统蓝图的直接范本，但 principles 仍只经 prompt 生效。Tree-of-Experience [6]（Deng 等, 2026）证明经验结构必须与推理层级对齐；ProactAgent [7]（Cai 等, EMNLP 2026 Findings）把检索动作化、以配对 continuation 构造过程奖励（成功率相对提升最高 32%、交互轮次减少 33%，据原文摘要口径）——本课题将「激活」纳入同一动作空间。Self-Refine [8]、AgentTrek [9]、ChatDev [10]、Voyager [11] 分别提供自修正原子算子、轨迹合成管线、多智能体实验床、可执行技能库。
+[Body Text] 蒸馏一侧，MoT [12] 用置信度过滤作为最简质量门控；Distilling step-by-step [13] 证明「复用推理（而非复用答案）」有效——这是本课题「复用推理能力」立论的支柱性引用；STaR [14] 提供无标注自举闭环；LoRAHub [15] 把能力沉淀为可组合模块，同时是「蒸馏落点」与「激活手段」。
+[Body Text] 停在哪：这一股文献的「生效点」始终是 prompt——即便 EvolveR 的 principles、ToE 的树节点已高度结构化，其复用仍是建议性的。它从未回答「这些经验如何触及模型的权重」。
+[Heading 3] 3.2 长期记忆：回答「经验存哪、怎么检索」，但粒度止于文本
+[First Paragraph] Generative Agents [16]（Park 等, UIST 2023）给出检索—反思—规划三层原型；MemGPT [17] 把记忆控制流交给智能体；HippoRAG [18] 用图结构覆盖多跳检索；A-MEM [19] 实现记忆自我重组演化；MemWeaver [20]（Ye 等, 2026）用「抽象模式 + 原始证据」双通道在 LoCoMo 上把输入上下文压缩 >95%（据原文）仍提升多跳/时序推理——证明结构化复用是解决上下文浪费的实证路线。CoALA [21]（Sumers 等, TMLR 2024）给出语言智能体认知架构总纲，是本课题所有组件映射的坐标系。
+[Body Text] 停在哪：这一股文献的记忆单元是文本（笔记、段落、三元组），记忆的「消费端」仍是上下文注入。它从未回答「记忆能否沉淀为模块的激活方案」。
+[Heading 3] 3.3 激活工程与权重级干预：回答「怎么打开能力」，但以相关为据
+[First Paragraph] ActAdd [22]（Turner 等, 2023）以对比 prompt 对差分出 steering 向量；CAA [23]（Rimsky 等, 2023）用正负例响应分布差分；Arditi 拒绝方向 [24]（2024）表明「功能开关」可作为可靠工程原语（但其机理需谨慎解释，且是双刃剑）；Gemma Scope [25]（DeepMind, 2024）是特征引导的事实标准底座；CoT 特征干预 [26]（He 等, EMNLP 2026）展示「推理模式」可被特征级开关打开。权重级一侧，DeepSeekMoE [27]（ACL 2024）提供通用↔专域分工的架构参照；LoRACoE [31]（EMNLP 2025）把静态 LoRA 专家改造成可组合动态专家；HotMoE [32]（AAAI 2025）用混合路由组织 LoRA-MoE；Transmuting Prompts into Weights [33]（2025）统一 prompt→steering→weight 的「参数连续统」，论证激活干预与权重编辑同源；Steer2Edit [34]（2026）把 steering 向量转化为组件级编辑，是「激活」向「权重模块」落地的桥。路由一侧，RouterBench [28]、Gorilla [29]、ToolLLM [30] 的共同教训是「路由决策需要领域信号，而非仅任务描述」（注：[27] 属模型内部 MoE 专家路由、即机制层权重激活；[28][29][30] 属系统级多模型/API 路由，本文仅借用其教训）。学习式激活的前沿，CorrSteer [35]（ICML 2026）提出「相关选候选、干预验因果」两阶段；CRL [36]（NeurIPS 2026）把逐 token 特征干预建模为 POMDP、用 RL 学「何时放大哪个 SAE 特征」；Locate, Steer, and Improve 综述 [37]（2026）给出「定位→steer→改善」的行动谱系；Instruction Vectors [38]（ACL 2026）用因果中介发现「指令向量」局部化；SAE steering 的工程化评估 [76]（2025）给出「SAE 特征 vs 激活差」的 steering 对照。
+[Body Text] 停在哪：这些干预是单次、静态、任务无关、以相关为据的——steering 向量来自对比差分（相关）、LoRA 组合来自黑盒搜索（相关）、SAE 特征干预来自启发式选择（相关）。无人把「激活什么」建立在模型内部因果结构之上，也无人让激活随经验积累而可学习、可迁移。
+[Heading 3] 3.4 因果发现与机制可解释性：回答「能力在哪、为何必要」，但止步于解释
+[First Paragraph] 因果发现的工具链。Vig 等把因果中介分析引入 NLP [39]，是「内部组件是否因果必要」的方法论源头；ROME 的 causal tracing [40]（Meng 等, NeurIPS 2022）定位「决定事实预测的中间层前馈模块」并做权重编辑；Elhage 等的 Transformer Circuits [41] 把模型分解为 QK/OV 电路，给出「模块化能力」的数学语言；Geiger 等的 Causal Abstraction [42] 给出「高层因果模型与低层神经网络之间忠实简化」的判据；Zhang & Nanda 的 activation patching 规范 [43] 是因果提取实验设计的操作准则；Sparse Feature Circuits [44]（Marks 等, 2024）用 SAE 特征构建可解释因果图并编辑；ACDC [78]（Conmy 等, NeurIPS 2023 Spotlight）以 edge-level patching 自动发现电路并按 faithfulness 排序；Cunningham 等 [75] 给出可复现的 SAE 训练法并做因果验证（定位 IOI 反事实特征）；IIT [72]（Geiger 等, ICML 2022）把「高/低层因果变量对齐 + 反事实置换」形式化为可微训练目标，零损失即保证目标因果模型是神经网络的一个因果抽象；DAS [79]（Geiger 等, CLeaR 2024）用可微对齐搜索 + interchange-intervention accuracy 量化因果抽象的 faithfulness；Schölkopf 等的因果表示学习 [45] 论证「因果变量必须从低层观测中发现、而非预先给定」。
+[Body Text] 因果发现的理论地基。中介分析的形式理论由 Pearl 的「direct and indirect effects」[52] 奠定（ 的 do-演算分解），是本课题「因果提取 = 估计 」的形式来源；结构学习算法——约束类 PC/FCI [55]、评分类 GES [54]、连续优化类 NOTEARS [53]——提供「从相关结构到有向因果结构」的算法工具；SAE 的理论根基是 superposition 假说与多义性分析 [56][57]，它回答了「能力为什么以稀疏特征而非单神经元的形式存在」。
+[Body Text] 因果表示学习落地 LLM。Discovering Hierarchical Latent Capabilities [47]（Jin 等, 2025）把 1500+ 模型的 benchmark 表现建模为少数潜在能力因子的线性变换并识别其因果方向（问题求解→指令跟随→数学推理），示范了「用 CRL 从模型行为中提取可解释因果结构」的范式；Linear CRL by Topological Ordering [48]（2025）在更弱假设下恢复潜在因果特征并专门在 LLM 可解释性上验证；COAT [49]（NeurIPS 2024）用 LLM 提出高层因果变量并迭代精化；Causal Parrots [50]（Zečević 等, TMLR）论证 LLM 的「因果能力」只是复述语料关联而非真机制——为「LLM 是概率模型、需要外部因果提取而非内生因果推理」提供理论注脚。与权重操作最接近的既有工作是 Causal Mechanism Reduction [51]（2026）：它把训练好的网络当作确定性 SCM、用「常数/仿射机制替换」统一因果抽象与结构化剪枝，并给出 margin 证书——但其目标是压缩与验证，而非按任务条件化地动态激活。
+[Body Text] 停在哪：这一股文献的产出（因果图、必要模块、NIE 估计）从未被用于智能体的持续激活。因果结构发现之后，工作就结束了。
+[Heading 3] 3.5 因果世界模型与因果智能体：回答「因果如何驱动 agent」，但作用在动作层
+[First Paragraph] COMET [58]（2025）用对象中心表示 + 符号回归从观测中学习可解释因果世界模型并以 LLM 做语义标注；Curious Causality-Seeking Agents [59]（2025）以好奇心驱动的干预式探索发现并精化 Meta-Causal Graph——其「主动干预以验证因果边」与本课题「干预式因果提取」直接同源；CausalPlan [60]（2025）从轨迹学习 SCA 因果图并约束 LLM 动作为干预一致行为；Causal Reward World Models [61]（2026）让 LLM 以因果拓扑为先验零样本生成奖励函数、自动产出新技能——其「因果结构约束 → 生成可执行模块」与本课题「因果结构驱动模块激活」在形式上高度平行。因果信用分配侧，Counterfactual Shapley Credit Assignment [62]（RLC 2026）用反事实 Shapley 值把奖励归因到真正的因果驱动步骤，SPA-RL [63] 用逐步 progress attribution 训练 agent，Unifying Causal RL 综述 [64] 给出权威 taxonomy。行为层因果推断一侧，COMA [65] 给出多智能体反事实基线的原语；MGPO [66]、TQG-Exp [67]、Credit Assignment 综述 [68] 论证「记住什么/归因给谁」本身是因果问题（且「纯文本历史甚至无法识别信用的符号」）；Kıcıman 等 [69] 与 Jin 等 Corr2Cause [70] 证明「LLM 擅长生成因果论证、却不看数据、从相关推断因果近随机」——这是「因果估计绝不能委托给 LLM」的硬证据，也是本课题把因果提取做成数据驱动的干预式统计而非 prompt 任务的原因。
+[Body Text] 停在哪：这一股文献的「因果结构」作用在轨迹/动作/奖励层，而非模型内部的 SAE/LoRA/MoE/steering 权重层。它们证明了「因果结构驱动 LLM」的价值，却从未把因果结构用于「激活哪个权重模块」。
+[Heading 3] 3.6 合流之处：缺口与本课题的占位
+[First Paragraph] 五股文献沿「以因果结构为中间表征驱动 LLM」这一轴线各自推进，却在三处留下真空：
+[Compact] 激活的因果依据缺失：因果发现（3.4）止步于解释，激活工程（3.3）止步于相关，二者的中间地带——「用因果发现的结果去门控和调度权重模块激活」——据我们检索，无先例。
+[Compact] 粒度失配：经验检索在任务/回合粒度（3.1/3.2），激活干预在 token/特征粒度（3.3），中间缺少「推理步骤」这一对齐粒度；本课题的「策略模板 → 步骤级模块需求  → 步骤级激活 」正是为填补该空档而设计。
+[Compact] 黑箱与白箱混为一谈：现有文献把行为层因果推断（云端可用）与机制层因果发现（仅本地可用）混在一起，导致跨模型的因果结论不可迁移；本课题把它作为两阶段设计的方法论基础（第 6 节）。
+[First Paragraph] 据我们检索，尚无任何一项把（带可辨识性保证的）因果提取用于模型内部权重模块（SAE/LoRA/MoE/steering）的任务条件化激活，这正是本课题的占位。
+[Heading 2] 4. 研究空白与贡献
+[Heading 3] 4.1 结构性空白
+[First Paragraph] 归纳为五条，前三条为既有空白，后两条为本课题据上述合流新指出的空白：
+[Compact] 检索结果的落点单一：经验最终只能进入 prompt，复用是建议性而非执行性的。
+[Compact] 激活工程无生命周期：干预是单次、静态、任务无关的，没有与「经验沉淀—检索—更新」闭环相连。
+[Compact] 检索与激活无联合决策：ProactAgent 把检索策略化 [7]，LoRAHub 把组合参数化 [15]，但二者互相不知晓。
+[Compact] 激活的因果依据缺失：因果发现止步于解释，激活止步于相关（3.6 第 1 条）。
+[Compact] 评估缺失：没有任何基准同时测量「经验复用效率 + 激活因果性 + 跨任务迁移增益」（第 6 节给出指标）。
+[Heading 3] 4.2 本课题的贡献
+[Compact] 因果门控桥（概念贡献）：提出「因果提取层」这一贯穿层，把「机制级因果发现」与「权重模块激活」打通，激活决策从「相关匹配」升级为「因果门控」。
+[Compact] 可辨识的因果提取协议（方法贡献）：明确以线性/低复杂度编码 + 干预式证伪约束因果抽象，规避 Non-Linear Representation Dilemma [46] 的平凡化陷阱，使「因果提取」结果对「权重模块激活」构成实质支撑而非拟合伪影。
+[Compact] 学习式因果门控激活（方法贡献）：把「何时、激活哪个模块、多强」建模为可学习策略（CRL 式 POMDP [36]），并以干预验证（CorrSteer 式 [35]）筛除伪相关模块，取代固定规则激活。
+[Compact] 两阶段因果迁移框架（框架贡献）：明确「云端黑箱行为层因果 → 本地白箱机制层因果」的两阶段设计，以云端能力本体作为本地因果发现的先验，研究跨参数量模型的因果结构迁移——据我们所知，尚无工作把「模型可访问性差异」显式作为因果方法论的第一性约束来组织两阶段设计。
+[Compact] 联合评测指标与任务级因果提取保真度协议（评测贡献）：提出同时度量「复用效率 × 激活因果性 × 迁移增益」的指标体系与消融协议（6.3–6.4）；并据我们所知，首个把因果发现、中介分析、SAE 载体与 scrubbing 度量串成一个统一的「任务级因果提取保真度」协议——现有 ACDC [78]、causal scrubbing [77]、DAS [79]、SAEBench [81] 各只覆盖其中一环，无人覆盖「任务 → 提取出的模块结构」这条跨层级因果链的整体保真度。
+[Heading 3] 4.3 与最接近工作的边界
+[Compact] 电路发现/编辑（SFC [44]）：发现静态因果图并干预固定节点，针对单一行为、不做任务条件化的模块选择；
+[Compact] Causal Mechanism Reduction [51]：把因果抽象用于压缩/验证，而非按任务动态激活；
+[Compact] 因果规划/信用分配（CausalPlan [60]、Counterfactual Shapley [62]）：作用在轨迹/动作层，而非模型内部的权重层。
+[First Paragraph] 本课题的「带可辨识性约束的因果提取 → 任务条件化的权重模块激活 → 持久化闭环」在这三者的并集之外。
+[Heading 2] 5. 技术挑战与开放问题
+[Normal] 因果发现的规模与保真度：SFC/attribution patching 在小模型上可行，但在数十 B 参数模型上做全层因果发现成本极高；开放问题：能否学习「粗粒度路由 + 细粒度激活」的两级决策以摊销发现成本。
+[Normal] 相关与因果的分离：CorrSteer [35] 已指出「相关于成功却在干预下无效」的特征大量存在；开放问题：如何设计可规模化的干预验证协议，把伪相关模块系统性筛除，而不退化回逐个模块的昂贵干预扫描。
+[Normal] 因果抽象的平凡化陷阱：Non-Linear Representation Dilemma [46] 证明不限制编码复杂度时因果抽象是平凡的；开放问题：如何设计可规模化又不空洞的可辨识性约束，使「因果提取」的结果构成实质支撑而非拟合伪影。
+[Normal] 跨模型因果迁移：黑箱行为因果图（云端）与白箱机制因果图（本地）之间的对齐（Causal Abstraction [42] 意义上的忠实性）如何度量；开放问题：云端产出的能力本体能否作为本地阶段的有效先验，参数量差异（7B vs 70B vs 数百 B）下因果结构如何变化。
+[Normal] 因果门控的安全边界：拒绝方向的擦除即越狱 [24]，因果门控激活同样可能被误用；开放问题：干预的作用域、强度上限、可回滚性与跨模型可移植性（纳入因果元数据审计）。
+[Normal] 灾难性遗忘与干预叠加冲突：多 steering 向量同时注入 [22][23]、多 LoRA 组合 [15] 的交互效应未建模；在线 RL 更新可能覆盖旧原则；开放问题：激活方案的「正交化」设计与组合效应的可加性检验。
+[Normal] 信用分配：ProactAgent 已证明「总是检索」是次优的 [7]，同理「总是激活」必然次优；开放问题：在长程任务中把结局奖励归因到具体的检索/激活动作（配对 continuation 是起点 [7]，反事实 Shapley [62] 是理论升级）。
+[Normal] 因果结构随对齐阶段漂移：云端 agent（RLHF/RL 对齐）与本地基座模型的功能结构不同，因果发现结论可能随模型版本失效；开放问题：因果结构的版本化与失效检测。
+[Normal] SAE 特征「可解释」≠「可因果操控」：Makelov 等 [80] 与 SAEBench [81] 发现 SAE 特征存在 occlusion/over-splitting、代理指标与实用性能脱节——「可解释但控制力不足」；开放问题：如何区分「真因果单元」与「可解释但不可控的分解产物」。
+[Normal] 跨层级因果链的整体保真度无现成基准：ACDC [78]/scrubbing [77] 只覆盖组件级、DAS [79] 只覆盖抽象对齐、SAEBench [81] 只覆盖特征质量；开放问题：如何度量「任务 → 提取出的模块结构 → 激活后行为改变」这条跨层级因果链的端到端保真度（本课题的评测贡献之一，见 4.2）。
+[Heading 2] 6. 研究时间线与实验设计
+[Heading 3] 6.1 两阶段研究时间线（核心设计，明确先后）
+[First Paragraph] 第一阶段：云端模型 agent 的行为层因果建模（先行）。 研究对象：GPT、Claude、DSH（DeepSeek Harness）、Trae 等托管/闭源智能体。
+[Compact] 为什么先做云端：① 黑箱因果建模无需训练基础设施、成本低、可立即产出可验证的因果假设；② 云端 agent 是当前生产环境的主流形态，行为层因果结论有直接实用价值；③ 先建立「任务 → 能力需求」的行为因果图与能力本体，为第二阶段提供跨模型先验。
+[Compact] 做法：以干预式探针（干预 prompt/上下文/工具调用）+ do-演算，估计「激活策略 × 任务模式 → 结局」的因果效应；横向比较四家 agent 的行为因果图，回答「不同 agent 的能力激活结构是否共享、可迁移」。
+[First Paragraph] 第二阶段：本地模型的白箱因果发现与权重模块激活（承接）。 研究对象：开源模型（Llama、Gemma、Qwen、DeepSeek 开源系等）。
+[Compact] 为什么两阶段必须分离、且本课题把权重激活放在第二阶段：① 权重可访问性（硬约束）——GPT/Claude/DSH/Trae 均无权重访问，权重级干预（SAE/LoRA/MoE/steering）只能在本地的开源模型上进行；② 参数量等不可忽视差异（硬约束）——云端与本地模型在参数量（数百 B vs 7B–70B）、训练分布、对齐阶段、superposition/特征稀疏度上系统性不同，云端发现的行为因果结构不能无校验迁移到本地机制结构，两阶段必须互为锚点、逐层对齐；③ 白箱因果发现与权重干预需要训练/推理基础设施与开源权重（工程现实，非硬约束）。
+[Compact] 做法：以第一阶段的行为因果图为先验，在本地模型上做 causal tracing / SFC / causal abstraction 定位对应模块；用因果门控 + RL（CRL 式 [36] + CorrSteer 式验证 [35]）学习激活策略；把成功激活方案提炼固化（EvolveR 式 [5]），并检验跨模型迁移。
+[First Paragraph] 两阶段桥梁（贯穿式迁移问题）：云端阶段产出「任务 → 能力需求」因果图 → 作为本地阶段「在哪些特征/电路上寻找模块」的先验；本地阶段产出的机制级因果结构 → 回灌云端阶段的黑箱干预设计（哪些行为探针最有效）。
+[Heading 3] 6.2 分阶段研究路线
+[Compact] R1 行为层因果建模（云端，先行）：在 GPT/Claude/DSH/Trae 上建立「任务模式 → 激活策略 → 结局」的行为因果图；以配对 continuation（ProactAgent 式 [7]）估计激活策略的 ATE；产出能力本体。验证：留出任务上行为因果图对激活策略结局的预测精度不低于「总是激活」基线（≥3 随机种子，报告方差/CI）。
+[Compact] R2 因果提取（本地白箱）：在开源模型上用 causal tracing [40] + SFC [44] 定位「任务 → 模块」因果结构；以 Causal Abstraction [42] 对齐「任务因果变量 ↔ 模块」；产出因果变量集 。验证：干预擦除后子目标成功率显著下降（p<0.05，≥3 seeds），且随机方向干预为安慰剂对照。
+[Compact] R3 因果门控激活（本地白箱）：为每个策略模板绑定候选模块，用干预验证筛除伪相关模块（CorrSteer 式 [35]）；以 RL 学习「何时激活哪个模块」（CRL 式 [36]）。验证：「注入策略模板 + 因果门控激活」的成功率显著高于「仅注入模板」与「仅相关式激活」（报告效应量与 CI）。
+[Compact] R4 生命周期闭环与跨模型迁移：把成功激活方案提炼固化（EvolveR 式 [5]），检验跨任务、跨会话复用；检验云端行为因果图 → 本地机制因果图的迁移增益。验证：跨模型迁移后 interchange-intervention accuracy 保留不低于阈值（DAS 式度量 [79]）。
+[Heading 3] 6.3 Benchmark 组合
+[Compact] 行为层（云端）：AgentBench、WebArena、ALFWorld、SciWorld/StuLife（ProactAgent 同款 [7]）、LoCoMo（MemWeaver 同款 [20]）——测「激活策略的因果效应」。
+[Compact] 机制层（本地）：GSM8K/MATH（推理）、HotpotQA（多跳）、Game of 24（ToE 同款 [6]）、HumanEval/MBPP（代码）——测「权重模块激活的因果增益」。
+[Compact] 因果发现保真度：用合成任务（已知因果结构的 toy model，如 SFC 的模板任务 [44]）校验因果提取的恢复率。
+[Heading 3] 6.4 指标
+[Compact] 行为层：成功率、交互轮次、token 消耗、激活策略的配对 ATE、能力本体的覆盖率。
+[Compact] 机制层：因果发现的恢复率（合成数据）、干预验证的通过率（真相关/伪相关分离度）、激活增益（相对「仅注入」与「仅相关式激活」的提升）、跨任务迁移增益、跨模型迁移增益。
+[Compact] 因果验证：配对 continuation 结局差 [7] + 干预强度扫描曲线 + 安慰剂检验（随机方向/随机特征干预对照）+ 干预擦除消解检验（关闭某模块是否消解激活增益）。
+[Heading 3] 6.5 消融设计
+[First Paragraph] ① 无激活 vs 相关式激活（ActAdd/LoRAHub 式）vs 因果门控激活（本课题）；② 因果发现的粒度：token/特征/电路/专家；③ 激活决策：固定规则 vs 相关选择 vs 干预验证（CorrSteer 式）vs RL 学习（CRL 式）；④ 生命周期：无沉淀 vs EvolveR 式沉淀；⑤ 迁移：云端行为图作为先验 有/无。每项消融必须复现「低于无经验基线」的风险检查 [6]。
+[Heading 3] 6.6 因果验证的关键设计
+[First Paragraph] 采用双层因果验证：行为层用 ProactAgent 的配对 continuation 范式 [7]（同前缀「有/无激活干预/随机干预」三支结局差）；机制层用干预验证（CorrSteer 式 [35]：相关选候选 → 干预验因果）与擦除消解检验（关闭某模块是否消解增益）。二者共同回答「激活是否有用」与「激活是否通过所宣称的因果机制生效」两个层次的问题。
+[Heading 3] 6.7 研究进度安排
+===TABLE 2===
+阶段 | 时间（相对） | 主要工作 | 里程碑
+一（云端行为层） | 待定 | R1：四家 agent（GPT/Claude/DSH/Trae）干预式探针、行为因果图、能力本体 | 能力本体 v1 + 跨模型行为因果图
+二（本地因果提取） | 待定 | R2：causal tracing / SFC / causal abstraction 定位模块 | 因果变量集  + 任务级因果提取保真度协议
+三（因果门控激活） | 待定 | R3/R4：RL 激活策略、生命周期闭环、跨模型迁移 | 因果门控激活算法 + 迁移实验
+四（评测与成文） | 待定 | 系统化评测、消融矩阵、论文撰写 | 完整消融 + 顶会/顶刊论文投稿
+===END TABLE===
+[Heading 2] 7. 可行性分析
+[First Paragraph] 理论可行性。本课题不发明新的因果数学，而是组合已成熟的形式工具：因果中介分析（ 的 do-演算分解 [39][52]）、结构学习（PC/FCI/GES/NOTEARS [53][54][55]）、因果抽象与可微对齐（Causal Abstraction [42]、IIT [72]、DAS [79]）、faithfulness 证伪（causal scrubbing [77]）。每一步都有明确的算法与可辨识性条件（第 2.4 节），不存在「无法落地」的理论缺口。
+[Body Text] 工具可行性。白箱侧的因果发现与权重干预工具链已齐备：pyvene（causal tracing / activation patching / IIT / DAS 的声明式干预框架）、TransformerLens（HookPoint 机制可解释性）、SAELens（SAE 训练与特征干预）、以及 Gemma Scope 的全层 SAE 检查点 [25]——R2/R3 可直接在这些现成基础设施上展开，而非从零搭建。
+[Body Text] 数据可行性。行为层基准（AgentBench、WebArena、ALFWorld、SciWorld/StuLife、LoCoMo [7][20]）与机制层基准（GSM8K/MATH、HotpotQA、Game of 24、HumanEval/MBPP [6]）均公开可用；因果发现保真度可用已知因果结构的合成任务 [44] 校验。
+[Body Text] 算力可行性。本地白箱阶段选用 7B–70B 开源模型，causal tracing 与 SAE 特征干预在单卡/少卡即可完成；RL 激活策略先在小规模 POMDP（CRL 式 [36]）上验证，再放大。云端黑箱阶段仅需 API 调用，无训练开销。
+[Body Text] 风险与对策。因果发现规模成本 → 两级决策摊销（第 5 节挑战 1）；SAE 特征「可解释但不可控」→ 干预验证筛除（挑战 9）；跨模型迁移失效 → 以 Causal Abstraction 忠实性度量显式检测（挑战 4）。
+[Heading 2] 8. 预期成果
+[Compact] 理论与方法：一套可辨识、可证伪的「任务级因果提取」协议，以及「因果门控激活」算法——把因果发现、中介分析、SAE 载体与 scrubbing 度量串成一个统一的保真度协议。
+[Compact] 论文：「因果门控桥」概念贡献与「任务级因果提取保真度」评测贡献。
+[Compact] 数据与基准：「任务级因果提取保真度」评测协议与基准，以及云端行为因果图与能力本体（跨 GPT / Claude / DSH / Trae）。
+[Compact] 代码与模型资产：开源因果提取 + 因果门控激活代码库，以及可复用的 SAE / LoRA 能力模块库。
+[Heading 2] 9. 参考文献
+[Heading 3] 9.1 经验复用与轨迹蒸馏
+[Compact] Reflexion: Language Agents with Verbal Reinforcement Learning (Shinn et al., NeurIPS 2023) — https://arxiv.org/abs/2303.11366
+[Compact] ExpeL: LLM Agents Are Experiential Learners (Zhao et al., AAAI 2024) — https://arxiv.org/abs/2308.10144
+[Compact] ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., ICLR 2023) — https://arxiv.org/abs/2210.03629
+[Compact] Experiential Co-Learning of Software-Developing Agents (Qian et al., ACL 2024) — https://arxiv.org/abs/2312.17025
+[Compact] EvolveR: Self-Evolving LLM Agents through an Experience-Driven Lifecycle (Wu et al., arXiv:2510.16079；ICML 2026 接收版题为 From Interactions to Principles: Experience-Driven Self-Distillation for Evolving LLM Agents)
+[Compact] Tree-of-Experience: Hierarchical Experience Management for Self-Evolving Agents (Deng et al., 2026) — https://arxiv.org/abs/2608.09044
+[Compact] Ask Only When Needed: Proactive Retrieval from Memory and Skills for Experience-Driven Lifelong Agents (ProactAgent; Cai et al., EMNLP 2026 Findings) — https://arxiv.org/abs/2604.20572
+[Compact] Self-Refine: Iterative Refinement with Self-Feedback (Madaan et al., NeurIPS 2023) — https://arxiv.org/abs/2303.17651
+[Compact] AgentTrek: Agent Trajectory Synthesis via Guiding Replay with Web Tutorials (Xu et al., ICLR 2025) — https://arxiv.org/abs/2412.09605
+[Compact] Communicative Agents for Software Development (ChatDev; Qian et al., ACL 2024) — https://arxiv.org/abs/2307.07924
+[Compact] Voyager: An Open-Ended Embodied Agent with Large Language Models (Wang et al., 2023) — https://arxiv.org/abs/2305.16291
+[Compact] MoT: Memory-of-Thought Enables ChatGPT to Self-Improve (Li & Qiu, EMNLP 2023) — https://arxiv.org/abs/2305.05181
+[Compact] Distilling Step-by-Step! (Hsieh et al., ACL Findings 2023) — https://arxiv.org/abs/2305.02301
+[Compact] STaR: Bootstrapping Reasoning With Reasoning (Zelikman et al., NeurIPS 2022) — https://arxiv.org/abs/2203.14465
+[Compact] LoRAHub: Efficient Cross-Task Generalization via Dynamic LoRA Composition (Huang et al., COLM 2024) — https://arxiv.org/abs/2307.13269
+[Heading 3] 9.2 长期记忆
+[Compact] Generative Agents: Interactive Simulacra of Human Behavior (Park et al., UIST 2023) — https://arxiv.org/abs/2304.03442
+[Compact] MemGPT: Towards LLMs as Operating Systems (Packer et al., 2023) — https://arxiv.org/abs/2310.08560
+[Compact] HippoRAG: Neurobiologically Inspired Long-Term Memory for LLMs (Gutiérrez et al., NeurIPS 2024) — https://arxiv.org/abs/2405.14831
+[Compact] A-MEM: Agentic Memory for LLM Agents (Xu et al., NeurIPS 2025) — https://arxiv.org/abs/2502.12110
+[Compact] MemWeaver: Weaving Hybrid Memories for Traceable Long-Horizon Agentic Reasoning (Ye et al., 2026) — https://arxiv.org/abs/2601.18204
+[Compact] Cognitive Architectures for Language Agents (CoALA; Sumers et al., TMLR 2024) — https://arxiv.org/abs/2309.02427
+[Heading 3] 9.3 激活工程与权重级干预
+[Compact] Steering Language Models via Activation Engineering (ActAdd; Turner et al., 2023) — https://arxiv.org/abs/2308.10248
+[Compact] Steering Llama 2 via Contrastive Activation Addition (CAA; Rimsky et al., 2023) — https://arxiv.org/abs/2312.06681
+[Compact] Refusal in Language Models Is Mediated by a Single Direction (Arditi et al., 2024) — https://arxiv.org/abs/2406.11717
+[Compact] Gemma Scope: Open Sparse Autoencoders Everywhere All At Once on Gemma 2 (Google DeepMind, 2024) — https://arxiv.org/abs/2408.05147
+[Compact] Triggering Chain-of-Thought via Latent Feature Interventions in Large Language Models (He et al., EMNLP 2026) — https://arxiv.org/abs/2601.08058
+[Compact] DeepSeekMoE: Towards Ultimate Expert Specialization in MoE Language Models (Dai et al., ACL 2024) — https://arxiv.org/abs/2401.06066
+[Compact] RouterBench: A Benchmark for Multi-LLM Routing System (Hu et al., 2024) — https://arxiv.org/abs/2403.12031
+[Compact] Gorilla: Large Language Model Connected with Massive APIs (Patil et al., ICML 2024) — https://arxiv.org/abs/2305.15334
+[Compact] ToolLLM: Facilitating Large Language Models to Master 16000+ Real-world APIs (Qin et al., ICLR 2024) — https://arxiv.org/abs/2307.16789
+[Compact] LoRACoE: Improving Large Language Model via Composition-based LoRA Expert (EMNLP 2025) — https://aclanthology.org/2025.emnlp-main.1594/
+[Compact] HotMoE: Hybrid Routing for a Mixture of LoRA Experts (AAAI 2025) — https://ojs.aaai.org/index.php/AAAI/article/view/40383
+[Compact] Transmuting Prompts into Weights (2025) — https://arxiv.org/abs/2510.08734
+[Compact] Steer2Edit: From Activation Steering to Component-Level Editing (2026) — https://arxiv.org/abs/2602.09870
+[Compact] CorrSteer: Generation-Time LLM Steering via Correlated Sparse Autoencoder Features (Cho, Wu & Koshiyama, ICML 2026) — https://arxiv.org/abs/2508.12535
+[Compact] Control Reinforcement Learning: Interpretable Token-Level Steering of LLMs via Sparse Autoencoder Features (Cho, Wu & Koshiyama, NeurIPS 2026) — https://arxiv.org/abs/2602.10437
+[Compact] Locate, Steer, and Improve: A Practical Survey of Actionable Mechanistic Interpretability in Large Language Models (2026) — https://arxiv.org/abs/2601.14004
+[Compact] Patches of Nonlinearity: Instruction Vectors in Large Language Models (ACL 2026) — https://aclanthology.org/2026.acl-long.559/
+[Heading 3] 9.4 因果发现与机制可解释性（含理论）
+[Compact] Causal Mediation Analysis for Interpreting Neural NLP: The Case of Gender Bias (Vig et al., 2020) — https://arxiv.org/abs/2004.12265
+[Compact] Locating and Editing Factual Associations in GPT (ROME; Meng et al., NeurIPS 2022) — https://arxiv.org/abs/2202.05262
+[Compact] A Mathematical Framework for Transformer Circuits (Elhage et al., 2021) — https://arxiv.org/abs/2201.11903
+[Compact] Causal Abstraction: A Theoretical Foundation for Mechanistic Interpretability (Geiger et al., 2023) — https://arxiv.org/abs/2301.04709
+[Compact] Towards Best Practices of Activation Patching in Language Models: Metrics and Methods (Zhang & Nanda, 2023) — https://arxiv.org/abs/2309.16042
+[Compact] Sparse Feature Circuits: Discovering and Editing Interpretable Causal Graphs in Language Models (Marks et al., 2024) — https://arxiv.org/abs/2403.19647
+[Compact] Toward Causal Representation Learning (Schölkopf et al., 2021) — https://arxiv.org/abs/2102.11107
+[Compact] The Non-Linear Representation Dilemma: Is Causal Abstraction Enough for Mechanistic Interpretability? (Sutter et al., NeurIPS 2025 Spotlight) — https://arxiv.org/abs/2507.08802
+[Compact] Discovering Hierarchical Latent Capabilities of Language Models via Causal Representation Learning (Jin et al., 2025) — https://arxiv.org/abs/2506.10378
+[Compact] Linear Causal Representation Learning by Topological Ordering, Pruning, and Disentanglement (Chen et al., 2025) — https://arxiv.org/abs/2509.22553
+[Compact] Discovering and Reasoning of Causality in the Hidden World with Large Language Models (COAT; Liu et al., NeurIPS 2024) — https://arxiv.org/abs/2402.03941
+[Compact] Causal Parrots: Large Language Models May Talk Causality But Are Not Causal (Zečević et al., TMLR) — https://arxiv.org/abs/2308.13067
+[Compact] Causal Mechanism Reduction: Mechanism Replacement for Neural Network Pruning and Abstraction (Asiaee, 2026) — https://arxiv.org/abs/2602.24266
+[Compact] Direct and Indirect Effects (Pearl, UAI 2001) — https://dblp.org/rec/conf/uai/Pearl01.html
+[Compact] DAGs with NO TEARS: Continuous Optimization for Structure Learning (Zheng et al., NeurIPS 2018) — https://arxiv.org/abs/1803.01422
+[Compact] Optimal Structure Identification with Greedy Search (Chickering, JMLR 3:507–554, 2002)
+[Compact] Causation, Prediction, and Search (Spirtes, Glymour & Scheines, MIT Press, 2000)（书籍）
+[Compact] Toy Models of Superposition (Elhage et al., Anthropic, 2022) — https://arxiv.org/abs/2209.10652
+[Compact] Towards Monosemanticity: Decomposing Language Models With Dictionary Learning (Bricken et al., Anthropic, 2023)
+[Heading 3] 9.5 因果世界模型、因果智能体与行为层因果
+[Compact] Better Decisions through the Right Causal World Model (COMET; Dillies et al., 2025) — https://arxiv.org/abs/2504.07257
+[Compact] Curious Causality-Seeking Agents Learn Meta Causal World (Zhao et al., 2025) — https://arxiv.org/abs/2506.23068
+[Compact] CausalPlan: Empowering Efficient LLM Multi-Agent Collaboration Through Causality-Driven Planning (Nguyen et al., 2025) — https://arxiv.org/abs/2508.13721
+[Compact] Causal Reward World Models: Zero-shot Reward Design for Automated Skill Generation (Yang et al., 2026) — https://arxiv.org/abs/2606.23280
+[Compact] Counterfactual Shapley Credit Assignment (Li, Lee & Bareinboim, RLC 2026) — https://arxiv.org/abs/2607.16999
+[Compact] SPA-RL: Reinforcing LLM Agents via Stepwise Progress Attribution (Wang et al., 2025) — https://arxiv.org/abs/2505.20732
+[Compact] Unifying Causal Reinforcement Learning: Survey, Taxonomy, Algorithms and Applications (da Costa Cunha et al., 2025) — https://arxiv.org/abs/2512.18135
+[Compact] Counterfactual Multi-Agent Policy Gradients (COMA; Foerster et al., AAAI 2018) — https://arxiv.org/abs/1705.08926
+[Compact] Learning What to Remember: Long-horizon Counterfactual Memory Optimization (MGPO; Tang et al., 2026) — https://arxiv.org/abs/2609.37930
+[Compact] Beyond Outcome Feedback: Trajectory-Quality-Guided Experience-based Learning (TQG-Exp; Zhang et al., 2026) — https://arxiv.org/abs/2610.14877
+[Compact] From Reasoning to Agentic: Credit Assignment in Reinforcement Learning for Large Language Models (Zhang, 2026) — https://arxiv.org/abs/2604.09459
+[Compact] Causal Reasoning and Large Language Models: Opening a New Frontier for Causality (Kıcıman et al., TMLR 2023) — https://arxiv.org/abs/2305.00050
+[Compact] Can Large Language Models Infer Causation from Correlation? (Corr2Cause; Jin et al., ICLR 2024) — https://arxiv.org/abs/2306.05836
+[Heading 3] 9.6 因果中介可辨识性、因果发现算法与 SAE 保真度评测
+[Compact] Identifiability and Exchangeability for Direct and Indirect Effects (Robins & Greenland, Epidemiology 3(2):143–155, 1992) — DOI 10.1097/00001648-199203000-00013
+[Compact] Inducing Causal Structure for Interpretable Neural Networks (IIT; Geiger et al., ICML 2022) — https://arxiv.org/abs/2112.00826
+[Compact] Gradient-Based Neural DAG Learning (Lachapelle et al., ICLR 2020) — https://arxiv.org/abs/1906.02226
+[Compact] D’ya like DAGs? A Survey on Structure Learning and Causal Discovery (Vowels et al., ACM Computing Surveys) — https://arxiv.org/abs/2103.02582
+[Compact] Sparse Autoencoders Find Highly Interpretable Features in Language Models (Cunningham et al., ICLR 2024) — https://arxiv.org/abs/2309.08600
+[Compact] A Comparative Analysis of Sparse Autoencoder and Activation Difference in Language Model Steering (Xie et al., 2025) — https://arxiv.org/abs/2510.01246
+[Compact] Causal Scrubbing: A Method for Rigorously Testing Interpretability Hypotheses (Chan et al., 2022) — https://www.alignmentforum.org/posts/JvZhhzycHu2Yd57RN
+[Compact] Towards Automated Circuit Discovery for Mechanistic Interpretability (ACDC; Conmy et al., NeurIPS 2023 Spotlight) — https://arxiv.org/abs/2304.14997
+[Compact] Finding Alignments Between Interpretable Causal Variables and Distributed Neural Representations (DAS; Geiger et al., CLeaR 2024) — https://arxiv.org/abs/2303.02536
+[Compact] Towards Principled Evaluations of Sparse Autoencoders for Interpretability and Control (Makelov et al., 2024) — https://arxiv.org/abs/2405.08366
+[Compact] SAEBench: A Comprehensive Benchmark for Sparse Autoencoders in Language Model Interpretability (Karvonen et al., ICML 2025) — https://arxiv.org/abs/2503.09532

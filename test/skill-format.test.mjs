@@ -8,7 +8,7 @@ import {
   renderSkillMarkdown,
   renderSkillResources,
   validateSkillInput,
-} from '../dist/skill-format.js'
+} from '../dsh/dist/skill-format.js'
 
 function memory(overrides = {}) {
   return {

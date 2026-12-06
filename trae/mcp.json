@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "reasoning-memory": {
+      "command": "python",
+      "args": ["<repo>/dsh/python/reasoning_memory_core/mcp_server.py"],
+      "env": {}
+    }
+  }
+}

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LexicalMemoryIndex } from '../dist/lexical-index.js'
-import { QdrantMemoryIndex } from '../dist/vector-index.js'
-import { EnterpriseRuleRag } from '../dist/enterprise-rules-rag.js'
-import { distillWithLlm, parseMemoryItems } from '../dist/distillation-llm.js'
+import { LexicalMemoryIndex } from '../dsh/dist/lexical-index.js'
+import { QdrantMemoryIndex } from '../dsh/dist/vector-index.js'
+import { EnterpriseRuleRag } from '../dsh/dist/enterprise-rules-rag.js'
+import { distillWithLlm, parseMemoryItems } from '../dsh/dist/distillation-llm.js'
 
 function memory(memoryId, outcome = 'success', taskId = 'old-task') {
   return {

@@ -13,12 +13,16 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dsh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: dsh/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -36,12 +40,16 @@ jobs:
   pack:
     needs: build-and-test
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dsh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: dsh/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Build (TypeScript)
@@ -51,18 +59,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: plugin-tarball
-          path: artifacts/*.tgz
+          path: dsh/artifacts/*.tgz
           if-no-files-found: error
 
   deploy-smoke:
     needs: pack
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dsh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: dsh/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -80,11 +92,11 @@ jobs:
       - name: Verify the bundle contents
         run: node scripts/verify-bundle.mjs bundle-extracted/package
       - name: Boot the extracted bundle in a mock DSH host (deployment smoke)
-        run: node test/plugin-smoke.test.mjs
+        run: node ../test/plugin-smoke.test.mjs
         env:
           PLUGIN_BUNDLE_ENTRY: bundle-extracted/package/dist/index.js
       - uses: actions/upload-artifact@v4
         with:
           name: verified-plugin-tarball
-          path: artifacts/*.tgz
+          path: dsh/artifacts/*.tgz
           if-no-files-found: error

@@ -13,7 +13,7 @@ class EvalSchemaValidationTests(unittest.TestCase):
     """Build-time validator tests (04-eval-schema.md section 8)."""
 
     def setUp(self) -> None:
-        sys.path.insert(0, str(ROOT / "scripts" / "eval"))
+        sys.path.insert(0, str(ROOT / "test" / "eval"))
         from eval_dataset import EpisodeGenerator  # noqa: PLC0415
         import validate_schema  # noqa: PLC0415
         self.validator = validate_schema

@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reasoning-memory-core"
+version = "0.9.0"
+description = "Host-agnostic causal reasoning-memory core (Python stdlib only, deterministic)"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.setuptools]
+packages = ["reasoning_memory_core"]
+py-modules = ["reasoning_memory"]

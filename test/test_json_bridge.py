@@ -11,7 +11,7 @@ from _support import *  # noqa: F401,F403
 
 class JsonBridgeTests(unittest.TestCase):
     def test_cli_accepts_and_returns_json(self) -> None:
-        script = ROOT / "python" / "reasoning_memory.py"
+        script = ROOT / "dsh" / "python" / "reasoning_memory.py"
         request = {
             "operation": "retrieve",
             "query": "schema validation",
@@ -42,7 +42,7 @@ class JsonBridgeTests(unittest.TestCase):
         self.assertEqual(response["fusionMode"], "weighted")
 
     def test_cli_file_io_mode_reads_and_writes_files(self) -> None:
-        script = ROOT / "python" / "reasoning_memory.py"
+        script = ROOT / "dsh" / "python" / "reasoning_memory.py"
         directory = ROOT / "test" / ".tmp-file-io-test"
         directory.mkdir(exist_ok=True)
         try:
@@ -72,7 +72,7 @@ class JsonBridgeTests(unittest.TestCase):
             directory.rmdir()
 
     def test_cli_file_io_mode_reports_errors_to_the_error_file(self) -> None:
-        script = ROOT / "python" / "reasoning_memory.py"
+        script = ROOT / "dsh" / "python" / "reasoning_memory.py"
         directory = ROOT / "test" / ".tmp-file-io-test"
         directory.mkdir(exist_ok=True)
         try:
@@ -98,7 +98,7 @@ class JsonBridgeTests(unittest.TestCase):
         # Regression for the en-US Windows CI failure: text-mode stdout used the
         # console codepage (cp1252), which cannot encode the Chinese content the
         # core returns. The protocol must be UTF-8 bytes regardless of locale.
-        script = ROOT / "python" / "reasoning_memory.py"
+        script = ROOT / "dsh" / "python" / "reasoning_memory.py"
         request = {
             "operation": "distill",
             "taskId": "task-zh",

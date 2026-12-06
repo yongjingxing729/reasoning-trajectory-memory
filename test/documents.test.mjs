@@ -11,9 +11,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const bundleEntry = process.env.PLUGIN_BUNDLE_ENTRY
   ? fileURLToPath(new URL(`file://${process.env.PLUGIN_BUNDLE_ENTRY}`))
-  : fileURLToPath(new URL('../dist/index.js', import.meta.url))
+  : fileURLToPath(new URL('../dsh/dist/index.js', import.meta.url))
 const { apply } = await import(pathToFileURL(bundleEntry).href)
-const { retrievalRecordSchema } = await import(pathToFileURL(fileURLToPath(new URL('../dist/domain.js', import.meta.url))).href)
+const { retrievalRecordSchema } = await import(pathToFileURL(fileURLToPath(new URL('../dsh/dist/domain.js', import.meta.url))).href)
 
 const config = {
   pythonExecutable: process.platform === 'win32' ? 'python' : 'python3',

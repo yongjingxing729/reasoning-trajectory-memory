@@ -6,5 +6,11 @@ __pycache__/
 /.reasoning-memory-data/
 /.npm-cache-tmp/
 /artifacts/
+artifacts/
 .env
 /.vscode/
+
+# transient sandbox / test / pip artifacts
+/.tmp-host-persist/
+/.tmp-host-test-data/
+/_tmp/

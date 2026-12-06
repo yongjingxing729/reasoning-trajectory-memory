@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Reasoning trajectory memory",
+    "description": "Captures tool-call trajectories in DSH sessions, distills reusable strategy memories with a reasoning graph, and ranks retrieval candidates with stratified causal utility estimation. Human feedback adjusts ranking only; causal edge evidence is kept separate from correlation, and the reasoning graph is a candidate dependency graph, not a verified SCM. Requires Python 3.10+ on the host.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: reasoning-memory
+      name: dsh-reasoning-memory
+      config: {}

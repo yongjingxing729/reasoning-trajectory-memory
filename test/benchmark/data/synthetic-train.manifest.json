@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "seed": 2026,
+  "split": "train",
+  "episodesPerMechanism": 3,
+  "recordCount": 210,
+  "roleCounts": {
+    "source": 21,
+    "target_compatible": 147,
+    "target_mismatch": 42
+  },
+  "levelCounts": {
+    "direct": 105,
+    "select": 42,
+    "adapt": 63
+  },
+  "abstractionCounts": {
+    "concrete": 63,
+    "partial": 84,
+    "abstract": 63
+  },
+  "mechanisms": [
+    {
+      "mechanismId": "code_config_timeout",
+      "pattern": "code_synthesis",
+      "pCorrect": 0.85,
+      "pMismatch": 0.45
+    },
+    {
+      "mechanismId": "tool_orch_retry",
+      "pattern": "tool_orchestration",
+      "pCorrect": 0.8,
+      "pMismatch": 0.5
+    },
+    {
+      "mechanismId": "gui_wait_state",
+      "pattern": "gui_operation",
+      "pCorrect": 0.82,
+      "pMismatch": 0.48
+    },
+    {
+      "mechanismId": "plan_decompose",
+      "pattern": "long_horizon_planning",
+      "pCorrect": 0.78,
+      "pMismatch": 0.46
+    },
+    {
+      "mechanismId": "search_numeric",
+      "pattern": "numeric_search",
+      "pCorrect": 0.84,
+      "pMismatch": 0.47
+    },
+    {
+      "mechanismId": "qa_multi_hop",
+      "pattern": "multi_hop_qa",
+      "pCorrect": 0.81,
+      "pMismatch": 0.49
+    },
+    {
+      "mechanismId": "general_verify",
+      "pattern": "general",
+      "pCorrect": 0.79,
+      "pMismatch": 0.46
+    }
+  ]
+}

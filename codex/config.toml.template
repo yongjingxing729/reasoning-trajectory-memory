@@ -1,0 +1,7 @@
+# ~/.codex/config.toml — reasoning-memory MCP server registration
+# 出处：openai/codex README 历史版 mcp_servers 段（command/args/env）；字段级以
+# developers.openai.com/codex/config-reference 为准（本沙箱 403 未打开，待核验）。
+[mcp_servers.reasoning-memory]
+command = "python"
+args = ["<repo>/dsh/python/reasoning_memory_core/mcp_server.py"]
+env = {}

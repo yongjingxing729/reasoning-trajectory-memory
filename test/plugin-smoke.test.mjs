@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const bundleEntry = process.env.PLUGIN_BUNDLE_ENTRY
   ? resolve(process.env.PLUGIN_BUNDLE_ENTRY)
-  : fileURLToPath(new URL('../dist/index.js', import.meta.url))
+  : fileURLToPath(new URL('../dsh/dist/index.js', import.meta.url))
 const { apply } = await import(pathToFileURL(bundleEntry).href)
 
 const exportDir = mkdtempSync(join(tmpdir(), 'rm-smoke-skills-'))

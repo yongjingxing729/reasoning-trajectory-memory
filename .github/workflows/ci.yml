@@ -13,6 +13,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: dsh
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +23,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: dsh/package-lock.json
 
       - uses: actions/setup-python@v5
         with:
@@ -39,7 +43,7 @@ jobs:
       - name: Python core tests
         run: npm run test:python
 
-      # Runs every test/*.test.mjs, including the plugin deployment smoke test
+      # Runs every ../test/*.test.mjs, including the plugin deployment smoke test
       # (mock DSH host + real Python worker + in-process PGlite/pgvector).
       - name: Node tests (indexes, built-in store, api config, plugin smoke)
         run: npm run test:node

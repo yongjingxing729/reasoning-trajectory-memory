@@ -1,0 +1,8 @@
+# ~/.hermes/config.yaml — reasoning-memory MCP server registration
+# 出处：hermes-agent.nousresearch.com/docs/user-guide/features/mcp（已核实：mcp_servers
+# 支持 stdio command/args/env）。
+mcp_servers:
+  reasoning-memory:
+    command: python
+    args: ["<repo>/dsh/python/reasoning_memory_core/mcp_server.py"]
+    env: {}

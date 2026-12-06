@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BuiltinMemoryStore } from '../dist/builtin-store.js'
+import { BuiltinMemoryStore } from '../dsh/dist/builtin-store.js'
 
 function memory(memoryId, overrides = {}) {
   const base = {

@@ -12,10 +12,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const dist = name => pathToFileURL(fileURLToPath(new URL(`../dist/${name}`, import.meta.url))).href
+const dist = name => pathToFileURL(fileURLToPath(new URL(`../dsh/dist/${name}`, import.meta.url))).href
 const bundleEntry = process.env.PLUGIN_BUNDLE_ENTRY
   ? fileURLToPath(new URL(`file://${process.env.PLUGIN_BUNDLE_ENTRY}`))
-  : fileURLToPath(new URL('../dist/index.js', import.meta.url))
+  : fileURLToPath(new URL('../dsh/dist/index.js', import.meta.url))
 const { apply } = await import(pathToFileURL(bundleEntry).href)
 const { validateSkillInput } = await import(dist('skill-format.js'))
 const { hostMatchesRule } = await import(dist('api-config.js'))

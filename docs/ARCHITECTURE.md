@@ -176,3 +176,6 @@ apply(ctx, config)
 - [设计文档 §15.2 插件包文件规划](../reasoning-trajectory-memory-design.md)：本仓库文件树与依赖方向。
 - [README](../README.md)：安装、配置、模型侧生命周期与测试命令。
 - `docs/spec-*.md`：各版本迭代的函数级规格（四层映射、混合检索、企业规则 RAG、因果/量子/提炼因果引擎）。
+- [第一步设计](step1-r1-dsh-plugin-design.md)：R1 行为层因果探针（BCP-DSH）的端到端插件设计、配对分支协议与到 R2/R3/R4 的接口。
+- [实验设计文档](experiment-design.md)：R1–R4 全阶段 20 张实验卡、统计规范、消融矩阵、预算/风险/进度与论文映射。
+- [共享约定](CONVENTIONS.md)：实验卡模板、符号表、处置臂 a0–a6 与方法论锚点。
